@@ -3885,14 +3885,15 @@ func (w *WorldClient) handleSpellGo(data []byte) {
 		return
 	}
 	r := bytes.NewReader(data)
+	// The caster is the cast item for an item use; the casting unit is then the player.
 	casterGUID, _ := readPackedGUID(r)
-	_, _ = readPackedGUID(r) // casterUnit
+	casterUnit, _ := readPackedGUID(r)
 	var castID uint8
 	binary.Read(r, binary.LittleEndian, &castID)
 	var spellID uint32
 	binary.Read(r, binary.LittleEndian, &spellID)
 
-	if casterGUID == w.charGUID {
+	if casterGUID == w.charGUID || casterUnit == w.charGUID {
 		w.invokeSpellCastResultHooks(spellID, true, 0)
 	}
 }
