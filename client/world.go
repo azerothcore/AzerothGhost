@@ -310,6 +310,14 @@ const (
 	UpdateTypeNearObjects       uint8 = 5
 )
 
+// Final facing flags of a create block's spline (AzerothCore MoveSplineFlag.h). Exactly one is
+// set when the spline ends facing somewhere, and it decides the size of the facing field.
+const (
+	splineFlagFinalPoint  uint32 = 0x00008000 // 3 floats
+	splineFlagFinalTarget uint32 = 0x00010000 // uint64 guid
+	splineFlagFinalAngle  uint32 = 0x00020000 // float
+)
+
 // Unit fields from AzerothCore UpdateFields.h (OBJECT_END = 0x0006)
 const (
 	ObjectFieldGUID        = 0x0000 // 2 uint32s
@@ -4368,8 +4376,10 @@ func (w *WorldClient) handleUpdateObject(data []byte) {
 			}
 
 		case UpdateTypeOutOfRangeObjects:
-			var count uint32
-			binary.Read(r, binary.LittleEndian, &count)
+			count, ok := readGUIDListCount(r)
+			if !ok {
+				return
+			}
 			for j := uint32(0); j < count; j++ {
 				guid, err := readPackedGUID(r)
 				if err != nil {
@@ -4380,10 +4390,14 @@ func (w *WorldClient) handleUpdateObject(data []byte) {
 
 		case UpdateTypeNearObjects:
 			// list of near objects, consume guids to keep sync (format may vary)
-			var count uint32
-			binary.Read(r, binary.LittleEndian, &count)
+			count, ok := readGUIDListCount(r)
+			if !ok {
+				return
+			}
 			for j := uint32(0); j < count; j++ {
-				_, _ = readPackedGUID(r)
+				if _, err := readPackedGUID(r); err != nil {
+					return
+				}
 			}
 
 		default:
@@ -4391,6 +4405,17 @@ func (w *WorldClient) handleUpdateObject(data []byte) {
 			return
 		}
 	}
+}
+
+// readGUIDListCount reads the count of a packed GUID list. A count larger than the bytes left
+// can only come from a block misparsed earlier in the packet: looping over it would spin the
+// read loop for billions of iterations and stall every packet behind this one.
+func readGUIDListCount(r *bytes.Reader) (uint32, bool) {
+	var count uint32
+	if err := binary.Read(r, binary.LittleEndian, &count); err != nil {
+		return 0, false
+	}
+	return count, uint64(count) <= uint64(r.Len())
 }
 
 func (w *WorldClient) readMovementUpdate(r *bytes.Reader, obj *WorldObject) {
@@ -4537,16 +4562,13 @@ func (w *WorldClient) skipSplineData(r *bytes.Reader) {
 	var splineFlags uint32
 	binary.Read(r, binary.LittleEndian, &splineFlags)
 
-	// SPLINEFLAG_FINAL_ANGLE = 0x00040000
-	if splineFlags&0x00040000 != 0 {
+	if splineFlags&splineFlagFinalAngle != 0 {
 		var angle float32
 		binary.Read(r, binary.LittleEndian, &angle)
-	} else if splineFlags&0x00020000 != 0 {
-		// SPLINEFLAG_FINAL_TARGET
+	} else if splineFlags&splineFlagFinalTarget != 0 {
 		var targetGUID uint64
 		binary.Read(r, binary.LittleEndian, &targetGUID)
-	} else if splineFlags&0x00010000 != 0 {
-		// SPLINEFLAG_FINAL_POINT
+	} else if splineFlags&splineFlagFinalPoint != 0 {
 		r.Seek(12, io.SeekCurrent)
 	}
 
@@ -4592,13 +4614,13 @@ func (w *WorldClient) parseCreateSplineData(r *bytes.Reader, obj *WorldObject) {
 	}
 
 	// Handle final facing (angle, target, or point)
-	if splineFlags&0x00040000 != 0 { // FINAL_ANGLE
+	if splineFlags&splineFlagFinalAngle != 0 {
 		var angle float32
 		binary.Read(r, binary.LittleEndian, &angle)
-	} else if splineFlags&0x00020000 != 0 { // FINAL_TARGET
+	} else if splineFlags&splineFlagFinalTarget != 0 {
 		var tgt uint64
 		binary.Read(r, binary.LittleEndian, &tgt)
-	} else if splineFlags&0x00010000 != 0 { // FINAL_POINT
+	} else if splineFlags&splineFlagFinalPoint != 0 {
 		var fx, fy, fz float32
 		binary.Read(r, binary.LittleEndian, &fx)
 		binary.Read(r, binary.LittleEndian, &fy)
