@@ -4794,12 +4794,16 @@ func (w *WorldClient) skipValuesUpdate(r *bytes.Reader) {
 	if err := binary.Read(r, binary.LittleEndian, &blockCount); err != nil || blockCount == 0 {
 		return
 	}
-	var mask [32]uint32
+	// Every mask word must be consumed: a player's mask has 42 words (PLAYER_END), and stopping
+	// early desyncs the rest of the packet.
 	totalValues := 0
-	for i := uint8(0); i < blockCount && i < 32; i++ {
-		binary.Read(r, binary.LittleEndian, &mask[i])
+	for i := uint8(0); i < blockCount; i++ {
+		var mask uint32
+		if err := binary.Read(r, binary.LittleEndian, &mask); err != nil {
+			return
+		}
 		for b := 0; b < 32; b++ {
-			if mask[i]&(1<<uint(b)) != 0 {
+			if mask&(1<<uint(b)) != 0 {
 				totalValues++
 			}
 		}

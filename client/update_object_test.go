@@ -131,3 +131,49 @@ func TestHandleUpdateObject_ImpossibleGUIDListCountReturns(t *testing.T) {
 		}
 	}
 }
+
+// A values update for an untracked player is skipped, and a player's mask has 42 words: every
+// word must be read, or the next block in the packet is lost.
+func TestHandleUpdateObject_SkippedPlayerValuesKeepStreamInSync(t *testing.T) {
+	const (
+		playerGUID = uint64(0x990)
+		mobGUID    = uint64(0xF130003B69000F0A)
+		targetLow  = uint32(0x990)
+	)
+	le := binary.LittleEndian
+	w := NewWorldClient("u", nil, func(string, ...interface{}) {})
+
+	var create bytes.Buffer
+	binary.Write(&create, le, uint32(1))
+	writeLivingUnitCreate(&create, mobGUID, 15209, 1, 2, 3, nil)
+	w.handleUpdateObject(create.Bytes())
+
+	var buf bytes.Buffer
+	binary.Write(&buf, le, uint32(2))
+	buf.WriteByte(UpdateTypeValues)
+	writePackedGUID(&buf, playerGUID)
+	buf.WriteByte(42)
+	for i := 0; i < 42; i++ {
+		mask := uint32(0)
+		if i == 1 || i == 40 {
+			mask = 1
+		}
+		binary.Write(&buf, le, mask)
+	}
+	binary.Write(&buf, le, [2]uint32{0x80000, 7})
+
+	buf.WriteByte(UpdateTypeValues)
+	writePackedGUID(&buf, mobGUID)
+	buf.WriteByte(1)
+	binary.Write(&buf, le, uint32(1)<<UnitFieldTarget)
+	binary.Write(&buf, le, targetLow)
+	w.handleUpdateObject(buf.Bytes())
+
+	mob := w.GetObject(mobGUID)
+	if mob == nil {
+		t.Fatal("tracked unit dropped from the cache")
+	}
+	if got := mob.Value(UnitFieldTarget); got != targetLow {
+		t.Fatalf("unit target after a skipped 42-word player update = 0x%X, want 0x%X", got, targetLow)
+	}
+}
