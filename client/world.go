@@ -1915,6 +1915,25 @@ func (w *WorldClient) SendRealmSplit() error {
 	return w.sendPacket(CmsgRealmSplit, buf.Bytes())
 }
 
+// DefaultFace returns a face that a new character of the race and class can have.
+// Death knights have faces of their own.
+func DefaultFace(race, class uint8) uint8 {
+	const (
+		classDeathKnight = 6
+		raceTauren       = 6
+		raceGnome        = 7
+		raceTroll        = 8
+	)
+	switch {
+	case class != classDeathKnight:
+		return 1
+	case race == raceTauren || race == raceGnome || race == raceTroll:
+		return 7
+	default:
+		return 15
+	}
+}
+
 // CreateCharacter sends CMSG_CHAR_CREATE
 func (w *WorldClient) CreateCharacter(name string, race, class, gender, skin, face, hairStyle, hairColor, facialHair, outfitID uint8) error {
 	buf := new(bytes.Buffer)
