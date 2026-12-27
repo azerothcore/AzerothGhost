@@ -196,7 +196,7 @@ func LoginBot(t *testing.T, opt LoginOptions) (*Session, error) {
 			case <-createCh:
 			default:
 			}
-			if err := w.CreateCharacter(tryName, opt.Race, opt.Class, 0, 1, 1, 1, 1, 1, 0); err != nil {
+			if err := w.CreateCharacter(tryName, opt.Race, opt.Class, 0, 1, client.DefaultFace(opt.Race, opt.Class), 1, 1, 1, 0); err != nil {
 				return nil, fmt.Errorf("create char: %w", err)
 			}
 			var code uint8

@@ -541,7 +541,7 @@ func (b *Bot) Run() BotResult {
 			b.log("Creating character %s (attempt %d)...", charName, attempt+1)
 			if err := b.world.CreateCharacter(
 				charName, b.config.Race, b.config.Class, b.config.Gender,
-				0, 0, 0, 0, 0, 0,
+				0, client.DefaultFace(b.config.Race, b.config.Class), 0, 0, 0, 0,
 			); err != nil {
 				return b.fail("create character failed: %v", err)
 			}
