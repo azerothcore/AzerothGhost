@@ -318,6 +318,14 @@ const (
 	splineFlagFinalAngle  uint32 = 0x00020000 // float
 )
 
+// Flags that decide the layout of a monster move after its flags field (AzerothCore
+// MoveSplineFlag.h, MovementPacketBuilder.cpp).
+const (
+	splineFlagParabolic      uint32 = 0x00000800 // float vertical acceleration, int32 start time
+	splineFlagAnimation      uint32 = 0x00200000 // uint8 animation id, int32 start time
+	splineFlagMaskCatmullRom uint32 = 0x00042000 // Flying | Catmullrom: every waypoint is 3 floats
+)
+
 // Unit fields from AzerothCore UpdateFields.h (OBJECT_END = 0x0006)
 const (
 	ObjectFieldGUID        = 0x0000 // 2 uint32s
@@ -5050,8 +5058,8 @@ func (w *WorldClient) handleMonsterMove(data []byte) {
 		return
 	}
 
-	// animation (if flag 0x00000100 - Animation)
-	if splineFlags&0x00000100 != 0 {
+	// animation
+	if splineFlags&splineFlagAnimation != 0 {
 		var animID uint8
 		var animStartTime uint32
 		binary.Read(r, binary.LittleEndian, &animID)
@@ -5064,8 +5072,8 @@ func (w *WorldClient) handleMonsterMove(data []byte) {
 		return
 	}
 
-	// parabolic (if flag 0x00000200 - Parabolic)
-	if splineFlags&0x00000200 != 0 {
+	// parabolic
+	if splineFlags&splineFlagParabolic != 0 {
 		var verticalAccel float32
 		var effectStartTime uint32
 		binary.Read(r, binary.LittleEndian, &verticalAccel)
@@ -5085,10 +5093,10 @@ func (w *WorldClient) handleMonsterMove(data []byte) {
 		return
 	}
 
-	// For CatmullRom (flag 0x00000008), waypoints are full Vector3 positions
+	// For CatmullRom, waypoints are full Vector3 positions
 	// For linear paths, first point after count is the destination, rest are packed
 	var destX, destY, destZ float32
-	if splineFlags&0x00000008 != 0 {
+	if splineFlags&splineFlagMaskCatmullRom != 0 {
 		// CatmullRom: read all waypoints, last one is destination
 		for i := uint32(0); i < waypointCount; i++ {
 			binary.Read(r, binary.LittleEndian, &destX)
